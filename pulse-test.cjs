@@ -1,0 +1,7 @@
+const assert=require('node:assert/strict'),{profile}=require('./api/pulse.js')
+const transactions=Array.from({length:100},(_,i)=>({transaction:{signatures:['id'+i]},meta:{computeUnitsConsumed:i+1,err:i%2?null:{}}}))
+const p=profile({blockTime:10,transactions},20)
+assert.equal(p.cu,5050);assert.equal(p.failedCU,2500);assert.equal(p.p95,95)
+assert.equal(p.signature,'id99');assert.equal(p.bins.flat().reduce((a,b)=>a+b),5050)
+assert.throws(()=>profile({transactions:[]},1))
+console.log('Block aggregation and percentile tests passed')

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<title>Hilbert Labs</title>
+<linearGradient id="curve" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff418c"/><stop offset=".5" stop-color="#be98ff"/><stop offset="1" stop-color="#50ffe1"/></linearGradient>
+<path d="M8 56H24V40H8V24V8H24V24H40V8H56V24V40H40V56H56" stroke="url(#curve)" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+</svg>

@@ -1,0 +1,30 @@
+#engine{margin:0 32px;padding:42px 0 18px;border-top:1px solid #30323e;scroll-margin-top:10px}
+#engine h2{font-size:clamp(30px,4vw,50px);letter-spacing:-.045em;margin:14px 0 0;font-weight:850}
+#engine p{font-size:16px;margin:8px 0 20px}
+.cap,.edit,.instruction,.metrics,.odds button{display:flex;align-items:center;gap:10px}
+.cap{font-weight:700;font-size:16px;color:#ff67ab}.cap>:last-child{margin-left:auto}
+.cap button,.edit button,.edit a,.upload,#engine select{font:inherit;font-size:13px;font-weight:550;padding:9px 13px;background:#20222c;color:#f3f4fa;border:1px solid #383a49;border-radius:20px;cursor:pointer}
+.workbench,.details{display:grid;grid-template-columns:300px minmax(0,1fr);border:1px solid #323441;border-radius:18px;background:#121319;overflow:hidden}
+.config,.viewer,.details>div{padding:24px;min-width:0}
+.config,.details>div:first-child{border-right:1px solid #30313d}
+#engine label{margin:0 0 19px}#engine input[type=range]{height:12px}
+.instruction{margin:9px 0;justify-content:space-between}.instruction b{color:#ff71ad}
+#engine select{border-radius:8px;padding:8px 7px}
+.edit{margin:18px 0;flex-wrap:wrap}.edit :disabled{opacity:.4;cursor:default}
+#engine .toggle{flex-wrap:nowrap;padding-top:18px;border-top:1px solid #353744;color:white;margin-bottom:8px;cursor:pointer}
+.toggle input{width:17px;height:17px;margin:0}
+#engine small{display:block;line-height:1.6;font-size:13px}
+.metrics{justify-content:space-around;text-align:center;color:#c4c6d1;font-size:13px}.metrics b{display:block;font-size:27px;color:#fff;margin-bottom:5px}.metrics div:last-child b{color:#ff62a6}
+.summary{text-align:center;color:#c7c5ff;margin:16px 0 20px;font-size:13px}
+.graph{height:320px;background:#0c0d11;border:1px solid #30313c;border-radius:12px;overflow:hidden;margin:12px 0}
+.vertex{position:relative;display:grid;gap:5px;text-align:left;justify-content:start;width:188px;padding:13px;border:1px solid #494b5c;border-radius:10px;background:#191b23;font-size:13px}
+.vertex.current{border-color:#ff418e;box-shadow:0 0 20px #ff418e1c}
+.vertex span{font-size:12px}.vertex .react-flow__handle{background:#ff418e}
+.readout{margin-top:12px;font-size:13px;line-height:1.85;color:#c5c7d5}
+#engine code{display:block;overflow-wrap:anywhere;color:#bcaaff;font:12px/1.6 monospace}
+.details{grid-template-columns:1fr 1fr;margin:15px 0}.details h3{margin:0;font-size:20px;letter-spacing:-.035em}
+#engine .details p{font-size:14px}.odds{max-height:180px;overflow:auto}.odds button{width:100%;padding:8px 0;font-size:13px}
+.meter{flex:1;background:#2b2d37;border-radius:9px;overflow:hidden}.meter span{display:block;height:6px;background:linear-gradient(90deg,#9a83ff,#ff418e)}
+#engine .upload{position:relative;margin:0;overflow:hidden}.upload input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}.upload:focus-within{outline:2px solid #ff418e}
+#engine button:hover,.edit a:hover,.upload:hover{color:#ff70b1}output{font-size:13px;color:#dfd6ff}
+@media(max-width:900px){.workbench,.details{grid-template-columns:1fr}.config,.details>div:first-child{border-right:0;border-bottom:1px solid #30313d}.config,.viewer,.details>div{padding:16px}#engine{margin:0 12px}.metrics{font-size:11px}.metrics b{font-size:20px}.graph{height:260px}.edit{gap:5px}.edit button,.edit a,.upload{padding:9px}.notice{font-size:11px}nav{display:none}}

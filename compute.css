@@ -1,0 +1,19 @@
+#compute{margin:0 32px;padding:38px 0;border-block:1px solid #ffffff17;scroll-margin-top:10px}
+#compute h2{font-size:clamp(28px,3.4vw,44px);letter-spacing:-.047em;font-weight:480;margin:12px 0}
+#compute p{font-size:15px;max-width:720px;margin:10px 0 18px;color:#bbbcca}
+#compute .cap span,#compute small,#compute summary{font-size:13px;font-weight:420;color:#b1b2c1;line-height:1.5}
+.bench{display:grid;grid-template-columns:34% 1fr;border:1px solid #ffffff1a;border-radius:14px;background:#101116}
+.bench>div{padding:24px;min-width:0}
+.monitor{border-left:1px solid #ffffff1a;background:radial-gradient(#282934 1px,transparent 1px) 0 0/18px 18px}
+.bench fieldset{padding:0;border:0;margin:0;min-width:0}
+.bench label{font-weight:430;color:#d0d1da;margin:0 0 10px;justify-content:space-between}
+.bench input,.bench select{width:115px;height:34px;background:#181920;color:white;border:1px solid #ffffff22;border-radius:8px;padding:0 8px;font:inherit;margin:0}
+.runline,.lane{display:flex;align-items:center;gap:15px;margin:16px 0;flex-wrap:wrap;font-size:13px}
+.lane{font:12px monospace;color:#c8c9d8;flex-wrap:nowrap}
+.lane>span{min-width:72px;text-align:right}
+.monitor .metrics{margin-top:24px}
+.monitor code{font-size:12px;overflow-wrap:anywhere;color:#c6b6ff}
+#compute .monitor p{font-size:13px;margin:18px 0 8px}
+#compute summary{cursor:pointer;margin-top:12px}
+#compute button:disabled{opacity:.45;cursor:default}
+@media(max-width:900px){#compute{margin:0 14px;padding:26px 0}.bench{grid-template-columns:1fr}.bench>div{padding:16px}.monitor{border:0;border-top:1px solid #ffffff1a}.monitor .metrics b{font-size:clamp(14px,4.4vw,20px)}#compute .cap{font-size:14px}#compute .cap span{font-size:11px}.runline{gap:12px}}

@@ -1,0 +1,23 @@
+#desk{align-self:center;margin:34px clamp(14px,4vw,60px);padding:24px;background:#111219f7;border:1px solid #ffffff1a;border-radius:18px;min-width:0;box-shadow:0 12px 48px #0002}
+#desk fieldset{border:none;min-width:0;padding:0;margin:0}
+.network,.tabs,.payrow,.sources{display:flex;align-items:center;gap:9px}
+.network{font-size:12px;justify-content:space-between;color:#b9bac8}
+.tabs{margin:20px 0;border-bottom:1px solid #ffffff14;gap:0}
+.tabs button{flex:1;padding:12px 0;color:#b5b6c5;border-bottom:2px solid transparent}
+.tabs button[aria-pressed=true]{color:#ff65a5;border-color:currentColor}
+#desk h2{font-size:22px;letter-spacing:-.035em;margin-bottom:10px}
+#desk p{font-size:14px;line-height:1.55;margin:8px 0 16px}
+#desk input:not([type=file]){height:42px;font:inherit;font-size:14px;padding:0 12px;background:#0c0d11;border:1px solid #ffffff24;border-radius:9px;min-width:0;width:100%;margin:0}
+.payrow{margin:8px 0}.payrow input:first-child{flex:1}#desk .payrow input:nth-child(2){width:26%}
+#desk .primary{margin:10px 0 0;height:40px}
+#desk button:disabled{opacity:.52;cursor:default}
+#desk .add,.sources button,.sources label,.review a{color:#ff74ae;font-weight:470;font-size:13px;padding:8px 0;cursor:pointer}
+#desk .add{display:flex;width:fit-content}.sources{gap:16px;flex-wrap:wrap}
+.sources label{position:relative;overflow:hidden;margin:0}.sources input{position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
+.digest,.review,#desk output{display:block;overflow-wrap:anywhere;line-height:1.65;font-size:13px;color:#c5c6d5;margin-top:12px}
+#desk output:empty{display:none}.digest code{display:block;color:#c1adff}
+.review{border-top:1px solid #ffffff18;padding-top:12px}.review b{color:white}
+#desk+div{grid-column:1/-1}
+main>.playground{text-align:center;margin:45px auto 0;font-size:25px;letter-spacing:-.035em}
+.hero{grid-template-columns:42% 58%}
+@media(max-width:1023px){#desk{max-width:600px;margin:20px auto;width:calc(100% - 28px);padding:18px}.hero{padding-bottom:14px}#desk h2{font-size:20px}.network{font-size:11px}}

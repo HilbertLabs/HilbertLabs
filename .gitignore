@@ -1,0 +1,9 @@
+dist/
+node_modules/
+runs.json
+.vercel/
+
+.env
+.env.*
+*.pem
+*.key
