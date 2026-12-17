@@ -73,7 +73,7 @@ function App(){
  </div>
  <Explorer report={setGraph} onRoot={setRoot}/><div className="stats"><div><b>1,500</b>Scenarios</div><div><b>3,000</b>Branches</div><div><b>6,000</b>Transactions</div><aside>Compare balances, fees and compute usage across recorded LiteSVM transfers.<button onClick={compare}>Compare traces <ArrowRight/></button></aside></div>
  <div id="cases"><div><b>Test vectors</b><h2>Execution presets</h2></div><p>Adjust the wallet balance or transfer amounts to see which payments settle.</p>{scenarios.map((s,i)=><button key={s} onClick={()=>{select(i);expand(true)}}><GitBranch/>{s}<ArrowUpRight/></button>)}</div>
- <footer><span><u/>Hilbert Labs</span><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:8,marginInline:"auto"}}><a href="https://x.com/hilbertlabs_sol" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on X">@hilbertlabs_sol</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="https://github.com/HilbertLabs/HilbertLabs" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on GitHub">GitHub ↗</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="/?proof=merkle">Merkle proof</a></div><button onClick={()=>show(4)}>How it works <ArrowRight/></button></footer></main>
+ <footer><span><u/>Hilbert Labs</span><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:8,marginInline:"auto"}}><a href="https://x.com/hilbertlabs_sol" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on X">@hilbertlabs_sol</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="https://github.com/HilbertLabs/HilbertLabs" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on GitHub">GitHub ↗</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="/?proof=merkle">Merkle proof</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="/?proof=verify">Verify file</a></div><button onClick={()=>show(4)}>How it works <ArrowRight/></button></footer></main>
  {modal!==null&&<div className="veil" onClick={()=>show(null)}><article role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><button className="close" aria-label="Close" onClick={()=>show(null)}><X/></button>
  <h2>{['Fork 01','Fork 02','Compare traces','Presets','How it works'][modal]}</h2>
  {modal===3?scenarios.map((s,i)=><button key={s} className="pick" onClick={()=>select(i)}>{s}<small>{presets[i].join(' / ')} SOL</small><ArrowRight/></button>):modal===4?<><p>Two signed System Program transfers spend from one simulated wallet. Move the sliders to change its starting balance and payment amounts. Drag cards to rearrange the graph.</p><p>Each setting loads two precomputed LiteSVM traces, one for each ordering. Each transfer is a separate transaction. Fees and minimum account balances can affect the result even when the amounts appear to fit.</p><p>Use Compare to inspect balances and export the trace. No wallet, network broadcast or real funds are involved.</p></>:<>
@@ -152,7 +152,69 @@ const proofCSS=`
 #proof .brand{color:white}
 @media(max-width:690px){#proof .grid{grid-template-columns:1fr;gap:20px}#proof .bits{grid-template-columns:repeat(32,1fr)}#proof button{padding:8px 10px}#proof .nums{font-size:11px}#proof .nums b{font-size:21px}}
 `
+function differences(ref,value,field='proof',out=[]){
+ if(ref===value)return out
+ if(ref===null||typeof ref!=='object'){
+  if(typeof value!==typeof ref||typeof ref==='number'&&!Number.isSafeInteger(value)||typeof ref==='string'&&!/^[a-f0-9]{64}$/.test(value))throw Error('Invalid field at '+field)
+  out.push({field,expected:ref,received:value})
+  return out
+ }
+ if(!value||typeof value!=='object'||Array.isArray(ref)!==Array.isArray(value)||Object.keys(ref).length!==Object.keys(value).length)throw Error('Unexpected structure at '+field)
+ for(const key of Object.keys(ref)){
+  if(!Object.hasOwn(value,key))throw Error('Missing field at '+field+'.'+key)
+  differences(ref[key],value[key],field+(Array.isArray(ref)?'['+key+']':'.'+key),out)
+ }
+ return out
+}
+async function auditFile(graph,file){
+ if(file.size>65536)throw Error('Choose a JSON proof under 64 KB.')
+ let raw
+ try{raw=JSON.parse(await file.text())}catch{throw Error('Invalid JSON. Choose a Hilbert Labs proof or Flywheel audit.')}
+ const p=raw?.proof??raw
+ if(!Array.isArray(p?.path)||p.path.length!==4)throw Error('Expected a four-transfer Hilbert Labs proof.')
+ const order=p.path.map(x=>Number.isInteger(x?.edge?.[0])?letters[x.edge[0]]:'').join('')
+ if(!routes.includes(order))throw Error('Unknown execution path.')
+ const ref=makeProof(graph,order,0)
+ const {expectedRoot:claimed,...body}=raw
+ const changes=differences(ref,raw.proof?p:body)
+ if(claimed!==undefined&&claimed!==expectedRoot)changes.push({field:'expectedRoot',expected:expectedRoot,received:'Untrusted root'})
+ if(raw.proof&&raw.order!==order)changes.push({field:'order',expected:order,received:'Incorrect label'})
+ const [a,b]=await Promise.all([traceProof(ref),traceProof(p)])
+ const first=b.trace.findIndex((s,i)=>s.hash!==a.trace[i].hash)
+ return {order,verified:b.ok&&!changes.length,expectedRoot,computedRoot:b.root,changedBits:b.bits.split('1').length-1,firstDivergence:first<0?null:b.trace[first].label,changes,steps:b.trace.map((s,i)=>({label:s.label,match:s.hash===a.trace[i].hash,expected:a.trace[i].hash,actual:s.hash}))}
+}
+function FileAudit({graph}){
+ const [report,show]=useState(null),[busy,set]=useState(false),[error,warn]=useState('')
+ async function check(file){
+  if(!file||busy)return
+  set(true);show(null);warn('')
+  try{show(await auditFile(graph,file))}catch(e){warn(e.message)}finally{set(false)}
+ }
+ function sample(fault){
+  const data=JSON.stringify({...makeProof(graph,'ABCD',fault),expectedRoot})
+  check(new Blob([data]))
+ }
+ return <div className="band" id="verify">
+ <h2>Verify a proof file</h2>
+ <p>Open a Merkle proof or Flywheel audit from this lab. Your browser rebuilds the path and checks it against the lab’s fixed root. The file stays on your device.</p>
+ <div className="controls">
+ <button disabled={busy} onClick={()=>document.getElementById('auditFile').click()}>Choose JSON</button>
+ <input hidden id="auditFile" type="file" accept="application/json,.json" onChange={e=>{check(e.target.files[0]);e.target.value=''}}/>
+ <button disabled={busy} onClick={()=>sample(0)}>Try original</button>
+ <button disabled={busy} onClick={()=>sample(1)}>Try +1 lamport</button>
+ <button disabled={busy} onClick={()=>sample(2)}>Flip sibling bit</button></div>
+ <div role="status" className={error||report&&!report.verified?'rose':'mint'}>{busy?'Rebuilding…':error||(report&&(report.verified?'Verified':'Rejected')+' · '+report.order+' · '+report.changedBits+' / 256 root bits changed')}</div>
+ {report&&<>
+ <p>{report.firstDivergence?'First hash mismatch · '+report.firstDivergence:report.verified?'All six hashes match.':'The hashes match but the file fields differ.'}</p>
+ {report.changes.map(c=><div key={c.field}><small>{c.field}</small><code>Expected {String(c.expected)}<br/>Received {String(c.received)}</code></div>)}
+ {report.steps.map(s=><details key={s.label}><summary>{s.label}<small className={s.match?'mint':'rose'}>{s.match?'Match':'Mismatch'}</small></summary>Expected<code>{s.expected}</code>Rebuilt<code>{s.actual}</code></details>)}
+ <div className="controls"><a className="save" download="hilbert-verification-report.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify(report,null,2))}>Download report ↓</a><button onClick={()=>show(null)}>Clear</button></div>
+ </>}
+ <small>Only proof contents and declared root or path are checked. This does not certify wallet ownership, points, dates or onchain settlement.</small>
+ </div>
+}
 function Proof(){
+ const auditMode=new URLSearchParams(location.search).get('proof')==='verify' 
  const [graph,setGraph]=useState(null),[error,fail]=useState(false)
  const [order,pick]=useState('ABCD'),[fault,alter]=useState(0),[result,setResult]=useState(null),[run,recheck]=useState(0)
  useEffect(()=>{
@@ -170,7 +232,9 @@ function Proof(){
  const sol=v=>Number((v/1e9).toFixed(9))
  return <main id="proof"><style>{proofCSS}</style>
  <div className="row"><a className="brand" href="/"><img src="/mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><a className="mint" href="/#engine">State graph ↗</a></div>
+ {auditMode?<><h1>Proof <em>forensics</em></h1>{error?<p>Could not load reference graph.</p>:graph?<FileAudit graph={graph}/>:<p>Loading graph…</p>}<a className="mint" href="/?proof=merkle">Open Merkle explorer ↗</a></>:<>
  <h1>Merkle <em>inclusion proof</em></h1>
+ <div className="controls"><a className="save" href="/?proof=verify">Verify a file ↗</a></div>
  <p>Two payments compete for the same 10 SOL. Reverse their order to change who gets paid. Then trace either outcome back to the same SHA-256 root.</p>
  <small>Recorded LiteSVM transitions · Local verification · No onchain settlement</small>
  {error?<p role="alert">Verification failed to run. Reload over HTTPS.</p>:!proof?<p>Building graph…</p>:<>
@@ -198,6 +262,7 @@ function Proof(){
  <div className="band"><h2>Why four paths cover 24 orders</h2><p>A and B spend from wallet 1. C and D spend from wallet 2. Each pair has two possible orders. The wallets are independent, so each of the four paths represents {graph.weight} interleavings. Both C and D settle in either order. A and B each win in 12 of 24 orders if all orders are equally likely.</p>
  <p>A matching root establishes inclusion in this example graph. It cannot establish that the input data was correct or that a validator executed these payments.</p><a className="mint" href="/#engine">Build a different batch ↗</a></div>
  </>}
+ </>}
  </main>
 }
-createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).get('proof')==='merkle'?<Proof/>:<App/>)
+createRoot(document.getElementById('root')).render(['merkle','verify'].includes(new URLSearchParams(location.search).get('proof'))?<Proof/>:<App/>)
