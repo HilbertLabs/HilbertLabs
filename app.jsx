@@ -1,3 +1,4 @@
+import Flywheel from './Flywheel.jsx'
 import {Routes,WalletPicker,ConnectButton} from './Connections.jsx'
 import Pulse from "./Pulse.jsx"
 import Compute from "./Compute.jsx"
@@ -54,7 +55,7 @@ function App(){
  return <>{notice&&<div className="notice"><a href="#pulse">Solana mainnet · Trace compute per transaction →</a><button aria-label="Dismiss" onClick={()=>dismiss(false)}><X/></button></div>}
  <header><a className="brand" href="#"><img src="mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><nav><a href="#compute">Compute</a><a href="#engine">State graph</a><button onClick={()=>show(4)}>Guide</button><button onClick={()=>show(3)}>Presets</button><button onClick={compare}>State diff</button><a href="#pulse">Telemetry</a><a href="#ai">AI APIs</a></nav><ConnectButton session={session} open={()=>open(true)}/></header>{picker&&<WalletPicker session={session} setSession={setSession} close={()=>open(false)}/>}
  <main><div className="hero"><section><h1><span>Many futures.</span><br/>One final state.</h1><p>Reorder transactions and watch their outcomes diverge. Run and verify computations in your browser, trace live Solana blocks, and anchor a result’s fingerprint onchain.</p><div className="actions"><a className="primary" href="#compute"><Zap/>Run compute</a><a className="black" href="#engine"><Layers/>Explore states</a></div>
- <AI graph={graph} matrix={matrix} chain={chain}/></section><Pulse report={setChain} key={provider} provider={provider}/><Routes provider={provider} select={route}/><Compute report={setMatrix}/> <div className="resources"><span>Compute resources</span><div>
+ <AI graph={graph} matrix={matrix} chain={chain}/><a id="flywheelLink" href="#flywheel">Holder Flywheel ↓</a></section><Pulse report={setChain} key={provider} provider={provider}/><Routes provider={provider} select={route}/><Flywheel key={session?.payer} owner={session?.payer} connect={()=>open(true)} makeProof={makeProof} traceProof={traceProof}/><Compute report={setMatrix}/> <div className="resources"><span>Compute resources</span><div>
  {[
  ['huggingface','Hugging Face','https://huggingface.co/docs'],
  ['jax','JAX','https://docs.jax.dev/'],
@@ -72,7 +73,7 @@ function App(){
  </div>
  <Explorer report={setGraph} onRoot={setRoot}/><div className="stats"><div><b>1,500</b>Scenarios</div><div><b>3,000</b>Branches</div><div><b>6,000</b>Transactions</div><aside>Compare balances, fees and compute usage across recorded LiteSVM transfers.<button onClick={compare}>Compare traces <ArrowRight/></button></aside></div>
  <div id="cases"><div><b>Test vectors</b><h2>Execution presets</h2></div><p>Adjust the wallet balance or transfer amounts to see which payments settle.</p>{scenarios.map((s,i)=><button key={s} onClick={()=>{select(i);expand(true)}}><GitBranch/>{s}<ArrowUpRight/></button>)}</div>
- <footer><span><u/>Hilbert Labs</span><a href="https://x.com/hilbertlabs_sol" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on X">@hilbertlabs_sol</a><button onClick={()=>show(4)}>How it works <ArrowRight/></button></footer></main>
+ <footer><span><u/>Hilbert Labs</span><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:8,marginInline:"auto"}}><a href="https://x.com/hilbertlabs_sol" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on X">@hilbertlabs_sol</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="https://github.com/HilbertLabs/HilbertLabs" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on GitHub">GitHub ↗</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="/?proof=merkle">Merkle proof</a></div><button onClick={()=>show(4)}>How it works <ArrowRight/></button></footer></main>
  {modal!==null&&<div className="veil" onClick={()=>show(null)}><article role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><button className="close" aria-label="Close" onClick={()=>show(null)}><X/></button>
  <h2>{['Fork 01','Fork 02','Compare traces','Presets','How it works'][modal]}</h2>
  {modal===3?scenarios.map((s,i)=><button key={s} className="pick" onClick={()=>select(i)}>{s}<small>{presets[i].join(' / ')} SOL</small><ArrowRight/></button>):modal===4?<><p>Two signed System Program transfers spend from one simulated wallet. Move the sliders to change its starting balance and payment amounts. Drag cards to rearrange the graph.</p><p>Each setting loads two precomputed LiteSVM traces, one for each ordering. Each transfer is a separate transaction. Fees and minimum account balances can affect the result even when the amounts appear to fit.</p><p>Use Compare to inspect balances and export the trace. No wallet, network broadcast or real funds are involved.</p></>:<>
@@ -80,4 +81,123 @@ function App(){
  <a className="black" download="hilbert-labs.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify({engine:'LiteSVM',inputsSOL:v,orders:['AB','BA'],runs:run},null,2))}><Download/>Export traces</a></>}
  </article></div>}</>
 }
-createRoot(document.getElementById('root')).render(<App/>)
+import {explore} from './engine.mjs'
+const expectedRoot='6b75e94f1b328cb30d2e6da43910aa3d407680b29e1d7ccf2084bfc31dbfbd57'
+const routes=['ABCD','ABDC','BACD','BADC']
+const letters='ABCD'
+function makeProof(graph,order,fault){
+ const {nodes,input,weight}=graph
+ let node=nodes[0]
+ const path=[]
+ for(const letter of order){
+  const index=node.edges.findIndex(e=>e.i===letters.indexOf(letter))
+  const next=node.edges[index]
+  const siblings=node.edges.filter(e=>e!==next).map(e=>[e.i,e.ok,e.cu,nodes[e.to].hash])
+  path.push({mask:node.mask,balances:node.balances,index,edge:[next.i,next.ok,next.cu],siblings})
+  node=nodes[next.to]
+ }
+ const leaf={mask:node.mask,balances:[...node.balances]}
+ if(fault===1)leaf.balances[0]++
+ if(fault===2){
+  const h=path[0].siblings[0][3]
+  path[0].siblings[0][3]=(parseInt(h[0],16)^1).toString(16)+h.slice(1)
+ }
+ return {input,weight,leaf,path}
+}
+async function traceProof({input,weight,leaf,path}){
+ const trace=[]
+ async function step(label,value){
+  const json=JSON.stringify(value),bytes=new TextEncoder().encode(json)
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('')
+  trace.push({label,json,bytes:bytes.length,hash})
+  return hash
+ }
+ let hash=await step('Final balances',['state/v1',leaf.mask,leaf.balances,[]])
+ for(const p of [...path].reverse()){
+  const children=[...p.siblings]
+  children.splice(p.index??0,0,[...p.edge,hash])
+  hash=await step('Parent of '+letters[p.edge[0]],['state/v1',p.mask,p.balances,children])
+ }
+ const root=await step('Batch commitment',['superposition/v1',input,weight,hash])
+ const bits=[...root].map((c,i)=>(parseInt(c,16)^parseInt(expectedRoot[i],16)).toString(2).padStart(4,'0')).join('')
+ return {root,trace,bits,ok:root===expectedRoot}
+}
+const proofCSS=`
+#proof{max-width:970px;padding:26px clamp(16px,4vw,44px) 68px;font-size:14px;line-height:1.55;color:#c2c4d1}
+#proof .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#proof .mint,#proof a:hover{color:#62e7d3}#proof .rose{color:#ff699f}
+#proof h1{margin:42px 0 14px;font-size:clamp(32px,6vw,54px)}
+#proof h1 em,#proof h2{font:italic 420 1em Newsreader,Georgia,serif;letter-spacing:-.025em;color:#fff}
+#proof h1 em{color:#ff5399}#proof h2{font-size:25px;margin:0 0 14px}
+#proof p{margin:8px 0 16px;max-width:68ch;color:#b7bac9;font-size:14px}
+#proof .band{padding:24px 0;border-top:1px solid #ffffff1e}
+#proof .nums{display:grid;grid-template-columns:repeat(4,1fr);margin:26px 0;gap:8px;font-size:12px}
+#proof .nums b{display:block;font-size:25px;font-weight:440;color:#6ee5d4}
+#proof .controls{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#proof button,#proof .save{border:1px solid #ffffff25;border-radius:24px;padding:8px 14px;font-size:13px;color:#f5f5fa}
+#proof button[aria-pressed=true]{border-color:#ff539988;background:#ff539914;color:#ff80b4}
+#proof button:hover,#proof .save:hover{border-color:#62e7d3}
+#proof .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px}
+#proof table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#proof td,#proof th{padding:9px 0;text-align:right;border-bottom:1px solid #ffffff12}
+#proof th{font-weight:400;color:#9fa2b3}#proof td:first-child,#proof th:first-child{text-align:left}
+#proof code,#proof pre{font:12px/1.65 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap;display:block;color:#c1afff;margin:6px 0 14px}
+#proof small{font-size:12px;color:#abafbf}
+#proof .bits{display:grid;grid-template-columns:repeat(64,1fr);gap:2px;margin:14px 0}
+#proof .bits span{height:7px;background:#54dbca59;border-radius:1px}
+#proof .bits .flip{background:#ff488c}
+#proof summary{cursor:pointer;padding:12px 0;color:#eeeef8}
+#proof summary small{float:right}
+#proof details{border-bottom:1px solid #ffffff18}
+#proof .brand{color:white}
+@media(max-width:690px){#proof .grid{grid-template-columns:1fr;gap:20px}#proof .bits{grid-template-columns:repeat(32,1fr)}#proof button{padding:8px 10px}#proof .nums{font-size:11px}#proof .nums b{font-size:21px}}
+`
+function Proof(){
+ const [graph,setGraph]=useState(null),[error,fail]=useState(false)
+ const [order,pick]=useState('ABCD'),[fault,alter]=useState(0),[result,setResult]=useState(null),[run,recheck]=useState(0)
+ useEffect(()=>{
+  document.title='Merkle proof · Hilbert Labs'
+  explore({funds:[10,6],tx:[[0,7],[0,5],[1,3],[1,2]],reduce:true}).then(setGraph).catch(()=>fail(true))
+ },[])
+ const proof=React.useMemo(()=>graph&&makeProof(graph,order,fault),[graph,order,fault])
+ useEffect(()=>{
+  if(!proof)return
+  let active=true
+  traceProof(proof).then(r=>{if(active)setResult({...r,proof,run})}).catch(()=>{if(active)fail(true)})
+  return()=>{active=false}
+ },[proof,run])
+ const r=result&&result.proof===proof&&result.run===run?result:null
+ const sol=v=>Number((v/1e9).toFixed(9))
+ return <main id="proof"><style>{proofCSS}</style>
+ <div className="row"><a className="brand" href="/"><img src="/mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><a className="mint" href="/#engine">State graph ↗</a></div>
+ <h1>Merkle <em>inclusion proof</em></h1>
+ <p>Two payments compete for the same 10 SOL. Reverse their order to change who gets paid. Then trace either outcome back to the same SHA-256 root.</p>
+ <small>Recorded LiteSVM transitions · Local verification · No onchain settlement</small>
+ {error?<p role="alert">Verification failed to run. Reload over HTTPS.</p>:!proof?<p>Building graph…</p>:<>
+ <div className="nums">{[[graph.total,'Orders'],[routes.length,'Paths'],[graph.nodes.length,'States'],[graph.outcomes.length,'Outcomes']].map(([v,k])=><div key={k}><b>{v}</b>{k}</div>)}</div>
+ <div className="band grid"><div><h2>01 &nbsp; Execution path</h2>
+ <div className="controls">{routes.map(o=><button key={o} aria-pressed={order===o} onClick={()=>{pick(o);alter(0)}}>{o}</button>)}</div>
+ <table><thead><tr><th>Transfer</th><th>Wallet</th><th>SOL</th><th>CU</th><th>Result</th></tr></thead><tbody>{proof.path.map(({edge:[i,ok,cu]})=><tr key={i}><td>{letters[i]}</td><td>{1+proof.input.tx[i][0]}</td><td>{proof.input.tx[i][1]}</td><td>{cu}</td><td className={ok?'mint':'rose'}>{ok?'Paid':'Failed'}</td></tr>)}</tbody></table>
+ <p>Each attempt costs 5,000 lamports, including the failed transfer. Total fees are 0.00002 SOL.</p></div>
+ <div><h2>02 &nbsp; Final state</h2>
+ <small>{fault===1?'Modified leaf · +1 lamport on wallet 1':'Committed balances · SOL'}</small>
+ <table><thead><tr><th>Account</th><th>Before</th><th>After</th></tr></thead><tbody>{proof.leaf.balances.map((v,i)=><tr key={i}><td>{i<2?'Wallet '+(i+1):'Recipient '+letters[i-2]}</td><td>{proof.input.funds[i]||0}</td><td className={i===0&&fault===1?'rose':''}>{sol(v)}</td></tr>)}</tbody></table>
+ </div></div>
+ <div className="band"><h2>03 &nbsp; Challenge the proof</h2>
+ <p>Change one input and compare the rebuilt root with the fixed reference. The grid shows all 256 bits. Pink marks differences.</p>
+ <div className="controls">{['Original','+1 lamport','Flip sibling bit'].map((t,i)=><button key={t} aria-pressed={fault===i} onClick={()=>alter(i)}>{t}</button>)}</div>
+ <div className="grid"><div><small>Expected root</small><code>{expectedRoot}</code></div><div><small>Reconstructed root</small><code>{r?.root||'Hashing…'}</code></div></div>
+ {r&&<><div className="bits" aria-hidden="true">{[...r.bits].map((b,i)=><span key={i} className={b==='1'?'flip':''}/>)}</div>
+ <div className="row" role="status"><span className={r.ok?'mint':'rose'}>{r.ok?'Verified · outcome included':'Rejected · root mismatch'}</span><small>{r.bits.split('1').length-1} / 256 bits changed · {r.trace.length} hashes · Run {run+1}</small></div></>}
+ <div className="controls"><button onClick={()=>recheck(v=>v+1)}>Verify again</button><a className="save" download={'hilbert-'+order+(fault?'-modified':'')+'.json'} href={'data:application/json,'+encodeURIComponent(JSON.stringify({...proof,expectedRoot},null,2))}>Download proof ↓</a></div></div>
+ <div className="band"><h2>04 &nbsp; Hash reconstruction</h2>
+ <p>Open a step to inspect the exact UTF-8 input. Each parent places the computed child hash back in its original position alongside any siblings. The final hash binds the graph to its inputs and path weight.</p>
+ {r?.trace.map(({label,json,hash,bytes},i)=><details key={i}><summary>{i+1} · {label} <small>{bytes} bytes</small></summary><small>Input · JSON</small><pre>{json}</pre><small>Output · SHA-256</small><code>{hash}</code></details>)}
+ <details><summary>Full inclusion proof · JSON</summary><pre>{JSON.stringify({...proof,expectedRoot},null,2)}</pre></details>
+ </div>
+ <div className="band"><h2>Why four paths cover 24 orders</h2><p>A and B spend from wallet 1. C and D spend from wallet 2. Each pair has two possible orders. The wallets are independent, so each of the four paths represents {graph.weight} interleavings. Both C and D settle in either order. A and B each win in 12 of 24 orders if all orders are equally likely.</p>
+ <p>A matching root establishes inclusion in this example graph. It cannot establish that the input data was correct or that a validator executed these payments.</p><a className="mint" href="/#engine">Build a different batch ↗</a></div>
+ </>}
+ </main>
+}
+createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).get('proof')==='merkle'?<Proof/>:<App/>)

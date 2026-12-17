@@ -1,0 +1,15 @@
+#flywheel{grid-column:1/-1;width:min(680px,92%);margin:26px auto;padding:24px 0;border-block:1px solid #ffffff1f;text-align:left;scroll-margin-top:24px;font-size:14px}
+#flywheel .fwline{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+#flywheel h2{font:italic 420 27px Newsreader,serif;margin:0;letter-spacing:-.04em}
+#flywheel p{font-size:14px;line-height:1.55;margin:12px 0;text-align:left;color:#c9cbd9}
+#flywheel small{font-size:12px;line-height:1.55;color:#abaec2}
+#flywheel>small{display:block;margin-top:14px}
+#flywheel a,#flywheel .earned{color:var(--aqua);font-size:13px}
+#flywheel button{padding:9px 12px;border:1px solid #ffffff29;border-radius:24px;font-size:13px}
+#flywheel button:hover,#flywheel button[aria-pressed=true]{border-color:#ff549d;background:#ff549d12}
+#flywheel .challenge,#flywheel .extras{margin-top:14px;border-top:1px solid #ffffff19;padding-top:12px}
+#flywheel b{color:#ff63a9;font-weight:480;font-size:18px}
+#flywheel .txitem{border-bottom:1px solid #ffffff12;font-size:13px;padding:9px 0;font-variant-numeric:tabular-nums}
+#flywheel .challenge>.fwline:first-child,#flywheel .txitem:has(+.fwline button){margin-bottom:12px}
+#flywheel output{display:block;color:#f7bd6b;font-size:13px}
+#flywheelLink{display:flex;width:fit-content;margin:15px auto 0;font-size:13px;color:var(--aqua)}

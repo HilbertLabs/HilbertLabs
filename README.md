@@ -53,3 +53,11 @@ The resource links point to independent projects. Their marks are sourced from:
 
 The RPC selector pins block telemetry to a specific provider. Auto uses server-side failover. Slot probes measure Vercel-to-RPC response times independently. Wallet transactions use the selected injected provider only. Marks in logos.json are sourced from solana-labs/token-list (SOL), publicnode.com/favicon.ico, tatum.io (site favicon), phantom.com/_web_platform_assets/favicon-96x96.png, www.solflare.com/wp-content/themes/solflare-web-2024/static/ui/favicon/favicon-96x96.png and backpack.app/favicon.ico.
 AI API and SDK directory uses the Gemini website sparkle, OpenAI favicon for Codex SDK, and documentation or product favicons from claude.ai, api-docs.deepseek.com, docs.mistral.ai, console.groq.com and inference-docs.cerebras.ai. Documentation links do not execute remote inference. Instrument Sans Variable Latin from @fontsource-variable/instrument-sans is embedded locally under the SIL Open Font License in public/InstrumentSans-LICENSE.txt.
+
+## Holder Flywheel
+
+Open /#flywheel and connect a wallet holding any positive balance of PNqkuM4Jfapci6AE2x3uwezbotgfG9HJU4rAcryGsvm. The read-only API aggregates finalized SPL balances across the owner's token accounts for this mint. The browser checks again every minute.
+
+Three daily challenges rotate at midnight UTC. Identify the altered wallet or confirm an intact leaf. The verifier reconstructs the SHA-256 commitment before awarding 100 points per unique correct challenge. At 100 points, export the candidate proof. At 200, compare bit differences across all four paths. The public Merkle explorer remains free.
+
+This is a local educational feature. Wallet connection does not cryptographically authenticate the user. Browser scores are editable, non-transferable, and unsuitable for payouts or access to secrets. No funds move. Tests run with node flywheel-test.mjs.
