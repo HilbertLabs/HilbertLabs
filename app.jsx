@@ -55,7 +55,7 @@ function App(){
  return <>{notice&&<div className="notice"><a href="#pulse">Solana mainnet · Trace compute per transaction →</a><button aria-label="Dismiss" onClick={()=>dismiss(false)}><X/></button></div>}
  <header><a className="brand" href="#"><img src="mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><nav><a href="#compute">Compute</a><a href="#engine">State graph</a><button onClick={()=>show(4)}>Guide</button><button onClick={()=>show(3)}>Presets</button><button onClick={compare}>State diff</button><a href="#pulse">Telemetry</a><a href="#ai">AI APIs</a></nav><ConnectButton session={session} open={()=>open(true)}/></header>{picker&&<WalletPicker session={session} setSession={setSession} close={()=>open(false)}/>}
  <main><div className="hero"><section><h1><span>Many futures.</span><br/>One final state.</h1><p>Reorder transactions and watch their outcomes diverge. Run and verify computations in your browser, trace live Solana blocks, and anchor a result’s fingerprint onchain.</p><div className="actions"><a className="primary" href="#compute"><Zap/>Run compute</a><a className="black" href="#engine"><Layers/>Explore states</a></div>
- <AI graph={graph} matrix={matrix} chain={chain}/><a id="flywheelLink" href="#flywheel">Holder Flywheel ↓</a></section><Pulse report={setChain} key={provider} provider={provider}/><Routes provider={provider} select={route}/><Flywheel key={session?.payer} owner={session?.payer} connect={()=>open(true)} makeProof={makeProof} traceProof={traceProof}/><Compute report={setMatrix}/> <div className="resources"><span>Compute resources</span><div>
+ <AI graph={graph} matrix={matrix} chain={chain}/><a id="flywheelLink" href="#flywheel">Holder Flywheel ↓</a><a style={{display:"flex",marginTop:10,color:"var(--aqua)",fontSize:13}} href="/?orders=lab">Order sensitivity ↗</a></section><Pulse report={setChain} key={provider} provider={provider}/><Routes provider={provider} select={route}/><Flywheel key={session?.payer} owner={session?.payer} connect={()=>open(true)} makeProof={makeProof} traceProof={traceProof}/><Compute report={setMatrix}/> <div className="resources"><span>Compute resources</span><div>
  {[
  ['huggingface','Hugging Face','https://huggingface.co/docs'],
  ['jax','JAX','https://docs.jax.dev/'],
@@ -71,7 +71,7 @@ function App(){
  <div className="bar"><button onClick={()=>show(3)}><Layers/>{presets[scenario].join()!=v.join()?'Custom transfers':scenarios[scenario]}<ChevronDown/></button><button title="Reset" aria-label="Reset" onClick={()=>{select(scenario);reset();flow?.fitView({padding:.11,maxZoom:1.08})}}><RotateCcw/></button><button className="pink" onClick={compare}><Play fill="currentColor"/>Compare<span> results</span></button><button aria-label="Toggle full screen" onClick={()=>expand(!big)}>{big?<Minimize/>:<Maximize/>}</button></div>
  <ReactFlow colorMode="dark" key={String(mobile)} onInit={ready} nodes={nodes.map((a,i)=>({...a,data:{i:[0,2,1,4,3][i],v,set,run,open:show,vertical:mobile}}))} edges={edges} onNodesChange={cs=>update(ns=>applyNodeChanges(cs,ns))} nodeTypes={types} nodesConnectable={false} deleteKeyCode={null} fitView fitViewOptions={{padding:.11,maxZoom:1.08}} minZoom={.25} zoomOnScroll={false} preventScrolling={false}>{big&&<Background gap={18} size={1.25} color="#343642"/>}<Controls showInteractive={false}/></ReactFlow>
  </div>
- <Explorer report={setGraph} onRoot={setRoot}/><div className="stats"><div><b>1,500</b>Scenarios</div><div><b>3,000</b>Branches</div><div><b>6,000</b>Transactions</div><aside>Compare balances, fees and compute usage across recorded LiteSVM transfers.<button onClick={compare}>Compare traces <ArrowRight/></button></aside></div>
+ <Explorer report={setGraph} onRoot={setRoot}/>{graph&&<a className="black" style={{display:"flex",width:"fit-content",margin:"16px auto"}} href={orderURL(graph)}>Analyze this order ↗</a>}<div className="stats"><div><b>1,500</b>Scenarios</div><div><b>3,000</b>Branches</div><div><b>6,000</b>Transactions</div><aside>Compare balances, fees and compute usage across recorded LiteSVM transfers.<button onClick={compare}>Compare traces <ArrowRight/></button></aside></div>
  <div id="cases"><div><b>Test vectors</b><h2>Execution presets</h2></div><p>Adjust the wallet balance or transfer amounts to see which payments settle.</p>{scenarios.map((s,i)=><button key={s} onClick={()=>{select(i);expand(true)}}><GitBranch/>{s}<ArrowUpRight/></button>)}</div>
  <footer><span><u/>Hilbert Labs</span><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:8,marginInline:"auto"}}><a href="https://x.com/hilbertlabs_sol" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on X">@hilbertlabs_sol</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="https://github.com/HilbertLabs/HilbertLabs" target="_blank" rel="noopener noreferrer" aria-label="Hilbert Labs on GitHub">GitHub ↗</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="/?proof=merkle">Merkle proof</a><a style={{width:"auto",whiteSpace:"nowrap"}} href="/?proof=verify">Verify file</a></div><button onClick={()=>show(4)}>How it works <ArrowRight/></button></footer></main>
  {modal!==null&&<div className="veil" onClick={()=>show(null)}><article role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><button className="close" aria-label="Close" onClick={()=>show(null)}><X/></button>
@@ -265,4 +265,90 @@ function Proof(){
  </>}
  </main>
 }
-createRoot(document.getElementById('root')).render(['merkle','verify'].includes(new URLSearchParams(location.search).get('proof'))?<Proof/>:<App/>)
+const orderSample={funds:[10,6],tx:[[0,7],[0,5],[1,3],[1,2]]}
+const orderURL=({funds,tx})=>'/?orders='+[...funds,...tx.flat()].join('-')
+function parseOrders(value){
+ if(value==='lab')return orderSample
+ if(!/^\d{1,2}(-\d{1,2}){5,13}$/.test(value))return null
+ const [a,b,...x]=value.split('-').map(Number)
+ if(x.length%2||!a||a>15||!b||b>15)return null
+ const tx=[]
+ for(let i=0;i<x.length;i+=2){
+  if(x[i]>1||!x[i+1]||x[i+1]>10)return null
+  tx.push([x[i],x[i+1]])
+ }
+ return {funds:[a,b],tx}
+}
+async function analyzeOrders({funds,tx}){
+ const g=await explore({funds,tx,reduce:false})
+ const rows=[]
+ function visit(n,sequence,swaps){
+  if(!n.edges.length){
+   const amounts=n.balances.slice(2).map(v=>v/1e9)
+   rows.push({order:sequence.map(i=>'ABCDEF'[i]).join(''),swaps,amounts,paid:amounts.reduce((a,b)=>a+b,0)})
+   return
+  }
+  for(const e of n.edges)visit(g.nodes[e.to],[...sequence,e.i],swaps+sequence.filter(j=>j>e.i).length)
+ }
+ visit(g.nodes[0],[],0)
+ rows.sort((a,b)=>a.swaps-b.swaps||a.order.localeCompare(b.order))
+ const baseline=rows[0]
+ const payments=tx.map((_,i)=>({
+  count:rows.filter(r=>r.amounts[i]>0).length,
+  nearest:rows.find(r=>r.amounts[i]!==baseline.amounts[i])||null
+ }))
+ return {funds,tx,root:g.root,total:rows.length,outcomes:g.outcomes.length,baseline,payments,rows}
+}
+function OrderLab({value}){
+ const [batch,set]=useState(()=>parseOrders(value)),[report,save]=useState(null),[index,pick]=useState(0),[error,fail]=useState(false),[copied,note]=useState(false)
+ useEffect(()=>{
+  document.title='Order sensitivity · Hilbert Labs'
+  if(!batch)return
+  let active=true
+  analyzeOrders(batch).then(r=>{if(active)save(r)}).catch(()=>{if(active)fail(true)})
+  return()=>{active=false}
+ },[batch])
+ function edit(next){
+  history.replaceState(null,'',orderURL(next))
+  save(null);set(next);note(false);fail(false);pick(0)
+ }
+ function select(name,v,start,end,change){
+  return <select aria-label={name} value={v} onChange={e=>change(Number(e.target.value))} style={{background:'#14151d',color:'white',border:'1px solid #ffffff24',borderRadius:9,padding:8,font:'inherit'}}>{Array.from({length:end-start+1},(_,i)=><option key={i} value={start+i}>{start+i} SOL</option>)}</select>
+ }
+ const focus=report?.payments[index],other=focus?.nearest
+ return <main id="proof"><style>{proofCSS}</style>
+ <div className="row"><a className="brand" href="/"><img src="/mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><a className="mint" href="/#engine">State graph ↗</a></div>
+ <h1>Order <em>sensitivity</em></h1>
+ <p>Which payments depend on who goes first? Select a recipient to find the fewest adjacent swaps that reverse their outcome.</p>
+ {!batch?<p>Invalid batch. <a href="/?orders=lab">Load example ↗</a></p>:<>
+ <div className="band">
+ <div className="row">{batch.funds.map((v,i)=><span key={i}>Wallet {i+1} {select('Wallet '+(i+1),v,1,15,n=>edit({...batch,funds:batch.funds.map((f,j)=>i===j?n:f)}))}</span>)}</div>
+ <table><thead><tr><th>Transfer</th><th>From</th><th>Amount</th><th>Paid / orders</th></tr></thead>
+ <tbody>{batch.tx.map(([wallet,amount],i)=>{
+ const id='ABCDEF'[i],update=t=>edit({...batch,tx:batch.tx.map((x,j)=>i===j?t:x)})
+ return <tr key={id}><td><button aria-pressed={i===index} onClick={()=>pick(i)}>{id}</button></td>
+ <td><button aria-label={'Switch payer for '+id} onClick={()=>update([1-wallet,amount])}>W{wallet+1} ⇄</button></td>
+ <td>{select('Transfer '+id,amount,1,10,n=>update([wallet,n]))}</td>
+ <td className="mint">{report?report.payments[i].count+' / '+report.total:'…'}</td></tr>})}</tbody></table>
+ <div className="controls">
+ {batch.tx.length<6&&<button onClick={()=>edit({...batch,tx:[...batch.tx,[0,2]]})}>+ Transfer</button>}
+ {batch.tx.length>2&&<button onClick={()=>edit({...batch,tx:batch.tx.slice(0,-1)})}>Remove last</button>}
+ <button onClick={()=>edit(orderSample)}>Reset</button></div>
+ <small>Tap W1 or W2 to switch the payer. Each attempt costs 5,000 lamports, including failures.</small></div>
+ {error?<p role="alert">Analysis failed. Try resetting the batch.</p>:!report?<p>Enumerating orders…</p>:<>
+ <div className="row"><h2>Recipient {'ABCDEF'[index]}</h2><span className="mint">{(100*focus.count/report.total).toFixed(1)}% of orders pay</span></div>
+ <p role="status">{other?'Minimum change · '+other.swaps+' adjacent swap'+(other.swaps===1?'':'s'):'Same result across all '+report.total+' orders.'}</p>
+ <div className="grid">{[report.baseline,other].filter(Boolean).map((r,k)=><div className="band" key={r.order}>
+ <small>{k?'Closest reversal':'Listed order'} · {r.paid} SOL paid</small>
+ <h2 style={{marginTop:12}}>{r.order.split('').join(' → ')}</h2>
+ {r.order.split('').map(l=>{const j='ABCDEF'.indexOf(l);return <div className="row" key={l} style={{padding:'6px 0',color:j===index?'white':undefined}}><span>{l} · {batch.tx[j][1]} SOL</span><span className={r.amounts[j]?'mint':'rose'}>{r.amounts[j]?'Paid':'Failed'}</span></div>})}
+ </div>)}</div>
+ <p>{report.total} orders · {report.outcomes} distinct final states. Each ordering counts once. These are local LiteSVM scenarios, not predictions of Solana transaction priority.</p>
+ <div className="controls"><button onClick={async()=>{try{await navigator.clipboard.writeText(location.href);note(true)}catch{note('manual')}}}>{copied==='manual'?'Copy the address bar':copied?'Link copied':'Copy batch link'}</button>
+ <a className="save" download="hilbert-orders.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify(report,null,2))}>Export all orders ↓</a></div>
+ <details><summary>How distance is measured</summary><p>Each adjacent swap moves one transfer past one neighbor. We count reversed pairs relative to the listed order and choose the lowest count that flips the selected payment. Alphabetical order resolves ties.</p><small>Unreduced graph root · SHA-256</small><code>{report.root}</code></details>
+ </>}</>}
+ </main>
+}
+const requestedOrders=new URLSearchParams(location.search).get("orders")
+createRoot(document.getElementById('root')).render(requestedOrders!==null?<OrderLab value={requestedOrders}/>:['merkle','verify'].includes(new URLSearchParams(location.search).get('proof'))?<Proof/>:<App/>)
