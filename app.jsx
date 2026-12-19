@@ -55,7 +55,7 @@ function App(){
  return <>{notice&&<div className="notice"><a href="#pulse">Solana mainnet · Trace compute per transaction →</a><button aria-label="Dismiss" onClick={()=>dismiss(false)}><X/></button></div>}
  <header><a className="brand" href="#"><img src="mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><nav><a href="#compute">Compute</a><a href="#engine">State graph</a><button onClick={()=>show(4)}>Guide</button><button onClick={()=>show(3)}>Presets</button><button onClick={compare}>State diff</button><a href="#pulse">Telemetry</a><a href="#ai">AI APIs</a></nav><ConnectButton session={session} open={()=>open(true)}/></header>{picker&&<WalletPicker session={session} setSession={setSession} close={()=>open(false)}/>}
  <main><div className="hero"><section><h1><span>Many futures.</span><br/>One final state.</h1><p>Reorder transactions and watch their outcomes diverge. Run and verify computations in your browser, trace live Solana blocks, and anchor a result’s fingerprint onchain.</p><div className="actions"><a className="primary" href="#compute"><Zap/>Run compute</a><a className="black" href="#engine"><Layers/>Explore states</a></div>
- <AI graph={graph} matrix={matrix} chain={chain}/><a id="flywheelLink" href="#flywheel">Holder Flywheel ↓</a><a style={{display:"flex",marginTop:10,color:"var(--aqua)",fontSize:13}} href="/?orders=lab">Order sensitivity ↗</a></section><Pulse report={setChain} key={provider} provider={provider}/><Routes provider={provider} select={route}/><Flywheel key={session?.payer} owner={session?.payer} connect={()=>open(true)} makeProof={makeProof} traceProof={traceProof}/><Compute report={setMatrix}/> <div className="resources"><span>Compute resources</span><div>
+ <AI graph={graph} matrix={matrix} chain={chain}/><a id="flywheelLink" href="#flywheel">Holder Flywheel ↓</a><a style={{display:"flex",marginTop:10,color:"var(--aqua)",fontSize:13}} href="/?orders=lab">Order sensitivity ↗</a><a style={{display:"flex",marginTop:10,color:"#ff80b4",fontSize:13}} href="/?funding=lab">Funding planner ↗</a></section><Pulse report={setChain} key={provider} provider={provider}/><Routes provider={provider} select={route}/><Flywheel key={session?.payer} owner={session?.payer} connect={()=>open(true)} makeProof={makeProof} traceProof={traceProof}/><Compute report={setMatrix}/> <div className="resources"><span>Compute resources</span><div>
  {[
  ['huggingface','Hugging Face','https://huggingface.co/docs'],
  ['jax','JAX','https://docs.jax.dev/'],
@@ -299,17 +299,70 @@ async function analyzeOrders({funds,tx}){
  }))
  return {funds,tx,root:g.root,total:rows.length,outcomes:g.outcomes.length,baseline,payments,rows}
 }
-function OrderLab({value}){
+const fundingURL=batch=>orderURL(batch).replace('orders=','funding=')
+function fundingPlans({funds,tx,rows}){
+ const plans=[],fee=5000,unit=1e9
+ for(let mask=1;mask<1<<tx.length;mask++){
+  const wallets=funds.map(f=>({balance:f*unit,principal:0,fees:0}))
+  let include='',defer=''
+  tx.forEach(([w,amount],i)=>{
+   if(mask&(1<<i)){
+    include+='ABCDEF'[i]
+    wallets[w].principal+=amount*unit
+    wallets[w].fees+=fee
+   }else defer+='ABCDEF'[i]
+  })
+  for(const w of wallets)w.add=Math.max(0,w.principal+w.fees-w.balance)
+  const plan={include,defer,wallets,add:wallets[0].add+wallets[1].add,paid:wallets[0].principal+wallets[1].principal}
+  const old=plans[include.length-1]
+  if(!old||plan.add<old.add||(plan.add===old.add&&plan.paid>old.paid))plans[include.length-1]=plan
+ }
+ return plans.map(plan=>{
+  const orders=new Set(rows.map(r=>[...r.order].filter(c=>plan.include.includes(c)).join('')))
+  function passes(order,delta){
+   const left=plan.wallets.map((w,i)=>w.balance+w.add-(i===delta?1:0))
+   for(const id of order){
+    const [w,amount]=tx['ABCDEF'.indexOf(id)]
+    if((left[w]-=amount*unit+fee)<0)return false
+   }
+   return true
+  }
+  const paths=[...orders]
+  return {...plan,orders:paths.length,covered:paths.filter(o=>passes(o,-1)).length,
+   boundary:plan.wallets.map((w,i)=>w.add?paths.filter(o=>passes(o,i)).length:null)}
+ })
+}
+const asSol=n=>(n/1e9).toFixed(9).replace(/\.?0+$/,'')
+function Funding({report}){
+ const plans=React.useMemo(()=>fundingPlans(report),[report])
+ const [index,choose]=useState(plans.length-1)
+ const p=plans[index]
+ return <div className="band">
+ <h2>Funding frontier</h2>
+ <p>Choose how many payments to send. The planner checks all {(1<<plans.length)-1} nonempty subsets for the lowest combined top-up, breaking ties by highest SOL paid. Deferred transfers are skipped and incur no fees.</p>
+ <div className="controls">{plans.map((plan,i)=><button key={i} aria-pressed={index===i} onClick={()=>choose(i)}>{i+1} of {plans.length}</button>)}</div>
+ <div aria-live="polite"><h2 className="mint">{asSol(p.add)} SOL to add</h2>
+ <div className="row"><span>Send {[...p.include].join(' · ')}</span><span className="rose">Defer {p.defer?[...p.defer].join(' · '):'none'}</span></div>
+ <table><thead><tr><th>SOL</th><th>Wallet 1</th><th>Wallet 2</th></tr></thead><tbody>
+ {Object.entries({balance:'Available',principal:'Transfers',fees:'Fees',add:'Top-up'}).map(([key,name])=><tr key={key} className={key==='add'?'mint':''}><td>{name}</td>{p.wallets.map((w,i)=><td key={i}>{asSol(w[key])}</td>)}</tr>)}
+ </tbody></table>
+ <p>{asSol(p.paid)} SOL paid · {p.covered} / {p.orders} orders fully funded.</p>
+ {p.boundary.map((count,i)=>count===null?null:<p key={i}>Reduce wallet {i+1}’s top-up by one lamport and {count} of {p.orders} orders still cover every payment.</p>)}</div>
+ <small>Local arithmetic model · Separate wallets, fixed fees, no reserves or priority fees. No funds move. The order analysis below uses the original balances and all transfers.</small>
+ <div className="controls"><a className="save" download="hilbert-funding.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify({unit:'lamports',feePerTransfer:5000,originalGraphRoot:report.root,originalTransfersSOL:report.tx,selected:p.include,plans},null,2))}>Export funding plans ↓</a><a className="save" href={orderURL(report)}>Compare original orders ↗</a></div>
+ </div>
+}
+function OrderLab({value,funding}){
  const [batch,set]=useState(()=>parseOrders(value)),[report,save]=useState(null),[index,pick]=useState(0),[error,fail]=useState(false),[copied,note]=useState(false)
  useEffect(()=>{
-  document.title='Order sensitivity · Hilbert Labs'
+  document.title=funding?'Funding planner · Hilbert Labs':'Order sensitivity · Hilbert Labs'
   if(!batch)return
   let active=true
   analyzeOrders(batch).then(r=>{if(active)save(r)}).catch(()=>{if(active)fail(true)})
   return()=>{active=false}
  },[batch])
  function edit(next){
-  history.replaceState(null,'',orderURL(next))
+  history.replaceState(null,'',funding?fundingURL(next):orderURL(next))
   save(null);set(next);note(false);fail(false);pick(0)
  }
  function select(name,v,start,end,change){
@@ -318,8 +371,9 @@ function OrderLab({value}){
  const focus=report?.payments[index],other=focus?.nearest
  return <main id="proof"><style>{proofCSS}</style>
  <div className="row"><a className="brand" href="/"><img src="/mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><a className="mint" href="/#engine">State graph ↗</a></div>
+ {funding?<><h1>Funding <em>planner</em></h1><p>Find the minimum extra SOL each wallet needs to cover a batch in any order. Edit balances or transfers to recalculate.</p></>:<>
  <h1>Order <em>sensitivity</em></h1>
- <p>Which payments depend on who goes first? Select a recipient to find the fewest adjacent swaps that reverse their outcome.</p>
+ <p>Which payments depend on who goes first? Select a recipient to find the fewest adjacent swaps that reverse their outcome.</p>{batch&&<div className="controls"><a className="save" href={fundingURL(batch)}>Plan funding ↗</a></div>}</>}
  {!batch?<p>Invalid batch. <a href="/?orders=lab">Load example ↗</a></p>:<>
  <div className="band">
  <div className="row">{batch.funds.map((v,i)=><span key={i}>Wallet {i+1} {select('Wallet '+(i+1),v,1,15,n=>edit({...batch,funds:batch.funds.map((f,j)=>i===j?n:f)}))}</span>)}</div>
@@ -336,6 +390,7 @@ function OrderLab({value}){
  <button onClick={()=>edit(orderSample)}>Reset</button></div>
  <small>Tap W1 or W2 to switch the payer. Each attempt costs 5,000 lamports, including failures.</small></div>
  {error?<p role="alert">Analysis failed. Try resetting the batch.</p>:!report?<p>Enumerating orders…</p>:<>
+ {funding&&<Funding key={orderURL(report)} report={report}/>}
  <div className="row"><h2>Recipient {'ABCDEF'[index]}</h2><span className="mint">{(100*focus.count/report.total).toFixed(1)}% of orders pay</span></div>
  <p role="status">{other?'Minimum change · '+other.swaps+' adjacent swap'+(other.swaps===1?'':'s'):'Same result across all '+report.total+' orders.'}</p>
  <div className="grid">{[report.baseline,other].filter(Boolean).map((r,k)=><div className="band" key={r.order}>
@@ -350,5 +405,6 @@ function OrderLab({value}){
  </>}</>}
  </main>
 }
-const requestedOrders=new URLSearchParams(location.search).get("orders")
-createRoot(document.getElementById('root')).render(requestedOrders!==null?<OrderLab value={requestedOrders}/>:['merkle','verify'].includes(new URLSearchParams(location.search).get('proof'))?<Proof/>:<App/>)
+const fundingQuery=new URLSearchParams(location.search).get('funding')
+const requestedOrders=fundingQuery??new URLSearchParams(location.search).get("orders")
+createRoot(document.getElementById('root')).render(requestedOrders!==null?<OrderLab value={requestedOrders} funding={fundingQuery!==null}/>:['merkle','verify'].includes(new URLSearchParams(location.search).get('proof'))?<Proof/>:<App/>)
