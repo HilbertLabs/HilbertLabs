@@ -55,7 +55,7 @@ function App(){
  return <>{notice&&<div className="notice"><a href="#pulse">Solana mainnet · Trace compute per transaction →</a><button aria-label="Dismiss" onClick={()=>dismiss(false)}><X/></button></div>}
  <header><a className="brand" href="#"><img src="mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><nav><a href="#compute">Compute</a><a href="#engine">State graph</a><button onClick={()=>show(4)}>Guide</button><button onClick={()=>show(3)}>Presets</button><button onClick={compare}>State diff</button><a href="#pulse">Telemetry</a><a href="#ai">AI APIs</a></nav><ConnectButton session={session} open={()=>open(true)}/></header>{picker&&<WalletPicker session={session} setSession={setSession} close={()=>open(false)}/>}
  <main><div className="hero"><section><h1><span>Many futures.</span><br/>One final state.</h1><p>Reorder transactions and watch their outcomes diverge. Run and verify computations in your browser, trace live Solana blocks, and anchor a result’s fingerprint onchain.</p><div className="actions"><a className="primary" href="#compute"><Zap/>Run compute</a><a className="black" href="#engine"><Layers/>Explore states</a></div>
- <AI graph={graph} matrix={matrix} chain={chain}/><a id="flywheelLink" href="#flywheel">Holder Flywheel ↓</a><a style={{display:"flex",marginTop:10,color:"var(--aqua)",fontSize:13}} href="/?orders=lab">Order sensitivity ↗</a><a style={{display:"flex",marginTop:10,color:"#ff80b4",fontSize:13}} href="/?funding=lab">Funding planner ↗</a></section><Pulse report={setChain} key={provider} provider={provider}/><Routes provider={provider} select={route}/><Flywheel key={session?.payer} owner={session?.payer} connect={()=>open(true)} makeProof={makeProof} traceProof={traceProof}/><Compute report={setMatrix}/> <div className="resources"><span>Compute resources</span><div>
+ <AI graph={graph} matrix={matrix} chain={chain}/><a id="flywheelLink" href="#flywheel">Holder Flywheel ↓</a><a style={{display:"flex",marginTop:10,color:"var(--aqua)",fontSize:13}} href="/?orders=lab">Order sensitivity ↗</a><a style={{display:"flex",marginTop:10,color:"var(--aqua)",fontSize:13}} href="/?guard=lab">Order guard ↗</a><a style={{display:"flex",marginTop:10,color:"#ff80b4",fontSize:13}} href="/?funding=lab">Funding planner ↗</a></section><Pulse report={setChain} key={provider} provider={provider}/><Routes provider={provider} select={route}/><Flywheel key={session?.payer} owner={session?.payer} connect={()=>open(true)} makeProof={makeProof} traceProof={traceProof}/><Compute report={setMatrix}/> <div className="resources"><span>Compute resources</span><div>
  {[
  ['huggingface','Hugging Face','https://huggingface.co/docs'],
  ['jax','JAX','https://docs.jax.dev/'],
@@ -352,17 +352,95 @@ function Funding({report}){
  <div className="controls"><a className="save" download="hilbert-funding.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify({unit:'lamports',feePerTransfer:5000,originalGraphRoot:report.root,originalTransfersSOL:report.tx,selected:p.include,plans},null,2))}>Export funding plans ↓</a><a className="save" href={orderURL(report)}>Compare original orders ↗</a></div>
  </div>
 }
-function OrderLab({value,funding}){
+const guardURL=batch=>orderURL(batch).replace('orders=','guard=')
+function rulePlan(report,targets){
+ const {rows,tx}=report
+ const names='ABCDEF'.slice(0,tx.length)
+ const bits=rows.map((_,i)=>1n<<BigInt(i))
+ const mask=predicate=>rows.reduce((m,r,i)=>predicate(r)?m|bits[i]:m,0n)
+ const all=(1n<<BigInt(rows.length))-1n
+ const paid=r=>targets.every(i=>r.amounts[i]>0)
+ const good=mask(paid),bad=all^good
+ if(!good)return null
+ const rules=[]
+ for(const a of names)for(const b of names)if(a!==b){
+  const keep=mask(r=>r.order.indexOf(a)<r.order.indexOf(b))
+  if(keep&good)rules.push({label:a+' before '+b,keep})
+ }
+ // Each bit represents a full order. Intersect rules by increasing rule count.
+ // A chain of n-1 comparisons can isolate any single successful permutation.
+ let best=null,alternatives=0
+ function search(start,remaining,allowed,chosen){
+  if(!(allowed&bad)){
+   const size=allowed.toString(2).replaceAll('0','').length
+   if(!best||size>best.size){best={size,chosen,allowed};alternatives=1}
+   else if(size===best.size)alternatives++
+   return
+  }
+  if(!remaining)return
+  for(let i=start;i<=rules.length-remaining;i++){
+   const next=allowed&rules[i].keep
+   if(!(next&good)||(next&bad)===(allowed&bad))continue
+   search(i+1,remaining-1,next,[...chosen,rules[i]])
+  }
+ }
+ for(let limit=0;limit<tx.length&&!best;limit++)search(0,limit,all,[])
+ const kept=rows.filter((_,i)=>Boolean(best.allowed&bits[i]))
+ const conditions=best.chosen.map((rule,i)=>{
+  const relaxed=best.chosen.reduce((m,r,j)=>j===i?m:m&r.keep,all)
+  const failure=rows.find((_,j)=>Boolean(relaxed&bad&bits[j]))
+  return {rule:rule.label,counterexample:failure.order,missed:targets.filter(j=>!failure.amounts[j]).map(j=>names[j])}
+ })
+ return {targets:targets.map(i=>names[i]),before:rows.filter(paid).length,total:rows.length,conditions,alternatives,kept}
+}
+function Rules({report,targets}){
+ const plan=React.useMemo(()=>rulePlan(report,targets),[report,targets])
+ if(!plan)return <div className="band" role="status"><h2>No feasible order</h2><p>None of the {report.total} sequences pays all selected recipients. Change the selection or check the funding gap.</p><a className="mint" href={fundingURL(report)}>Open funding planner ↗</a></div>
+ const {conditions,kept,total,before}=plan
+ return <div className="band">
+ <div className="row"><h2>Protect {plan.targets.join(' + ')}</h2><small>Minimum rules · {conditions.length}</small></div>
+ <div role="status" className="mint">{conditions.map(c=>c.rule).join(' · ')||'All orders already pay the selection'}</div>
+ <p>Before filtering, {before} of {total} orders pay the selection. With these rules, all {kept.length} remaining orders do.</p>
+ <div style={{display:'flex',height:7,overflow:'hidden',borderRadius:8,background:'#ff559955'}}>
+ <div style={{width:100*kept.length/total+'%',background:'#60e2cb'}}/><div style={{width:100*(before-kept.length)/total+'%',background:'#b69aff'}}/></div>
+ <small>{kept.length} retained · {before-kept.length} successful excluded · {total-before} failing excluded</small>
+ {conditions.length>0&&<><p>Remove any one rule and a payment can fail. Each example below satisfies every other rule.</p>
+ {conditions.map(c=><div className="band" key={c.rule} style={{padding:'12px 0'}}><div className="row"><span>Without “{c.rule}”</span><span className="rose">{c.missed.join(' + ')} unpaid</span></div><code>{[...c.counterexample].join(' → ')}</code></div>)}</>}
+ <h2>Impact on every recipient</h2>
+ <table><thead><tr><th>Transfer</th><th>Before</th><th>Under rules</th></tr></thead><tbody>
+ {report.payments.map((p,i)=><tr key={i}><td>{'ABCDEF'[i]}</td><td>{p.count} / {total}</td><td>{kept.filter(r=>r.amounts[i]).length} / {kept.length}</td></tr>)}</tbody></table>
+ <details><summary>Inspect {kept.length} permitted orders</summary><pre>{kept.map(r=>r.order+'   '+r.paid+' SOL paid').join('\n')}</pre></details>
+ <p>We minimize pairwise rules first, then maximize retained orders. {plan.alternatives} optimal rule {plan.alternatives===1?'set':'sets'} found. The table counts modeled orders, not real-world probabilities.</p>
+ <div className="controls"><a className="save" download="hilbert-order-rules.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify({funds:report.funds,tx:report.tx,root:report.root,...plan}))}>Export rules and orders ↓</a><a className="save" href={orderURL(report)}>Inspect swaps ↗</a></div>
+ </div>
+}
+function OrderLab({value,funding,guard}){
+ const [targets,mark]=useState(()=>{
+  const ids=new URLSearchParams(location.search).get('protect')||'A'
+  const chosen=[...'ABCDEF'].flatMap((l,i)=>ids.includes(l)&&i<(parseOrders(value)?.tx.length||0)?[i]:[])
+  return chosen.length?chosen:[0]
+ })
+ function toggle(i){
+  const next=targets.includes(i)?targets.filter(j=>j!==i):[...targets,i].sort()
+  if(!next.length)return
+  mark(next);note(false)
+  history.replaceState(null,'',guardURL(batch)+'&protect='+next.map(j=>'ABCDEF'[j]).join(''))
+ }
  const [batch,set]=useState(()=>parseOrders(value)),[report,save]=useState(null),[index,pick]=useState(0),[error,fail]=useState(false),[copied,note]=useState(false)
  useEffect(()=>{
-  document.title=funding?'Funding planner · Hilbert Labs':'Order sensitivity · Hilbert Labs'
+  document.title=guard?'Order guard · Hilbert Labs':funding?'Funding planner · Hilbert Labs':'Order sensitivity · Hilbert Labs'
   if(!batch)return
   let active=true
   analyzeOrders(batch).then(r=>{if(active)save(r)}).catch(()=>{if(active)fail(true)})
   return()=>{active=false}
  },[batch])
  function edit(next){
-  history.replaceState(null,'',funding?fundingURL(next):orderURL(next))
+  if(guard){
+   const ids=targets.filter(j=>j<next.tx.length)
+   const keep=ids.length?ids:[0]
+   mark(keep)
+   history.replaceState(null,'',guardURL(next)+'&protect='+keep.map(j=>'ABCDEF'[j]).join(''))
+  }else history.replaceState(null,'',funding?fundingURL(next):orderURL(next))
   save(null);set(next);note(false);fail(false);pick(0)
  }
  function select(name,v,start,end,change){
@@ -371,16 +449,16 @@ function OrderLab({value,funding}){
  const focus=report?.payments[index],other=focus?.nearest
  return <main id="proof"><style>{proofCSS}</style>
  <div className="row"><a className="brand" href="/"><img src="/mark.svg?v=hilbert" alt=""/>Hilbert Labs</a><a className="mint" href="/#engine">State graph ↗</a></div>
- {funding?<><h1>Funding <em>planner</em></h1><p>Find the minimum extra SOL each wallet needs to cover a batch in any order. Edit balances or transfers to recalculate.</p></>:<>
+ {guard?<><h1>Order <em>guard</em></h1><p>Select one or more transfer letters to find the fewest rules that keep those payments successful. All transfers still run. This local LiteSVM model cannot enforce ordering on Solana.</p></>:funding?<><h1>Funding <em>planner</em></h1><p>Find the minimum extra SOL each wallet needs to cover a batch in any order. Edit balances or transfers to recalculate.</p></>:<>
  <h1>Order <em>sensitivity</em></h1>
- <p>Which payments depend on who goes first? Select a recipient to find the fewest adjacent swaps that reverse their outcome.</p>{batch&&<div className="controls"><a className="save" href={fundingURL(batch)}>Plan funding ↗</a></div>}</>}
+ <p>Which payments depend on who goes first? Select a recipient to find the fewest adjacent swaps that reverse their outcome.</p>{batch&&<div className="controls"><a className="save" href={fundingURL(batch)}>Plan funding ↗</a><a className="save" href={guardURL(batch)}>Order guard ↗</a></div>}</>}
  {!batch?<p>Invalid batch. <a href="/?orders=lab">Load example ↗</a></p>:<>
  <div className="band">
  <div className="row">{batch.funds.map((v,i)=><span key={i}>Wallet {i+1} {select('Wallet '+(i+1),v,1,15,n=>edit({...batch,funds:batch.funds.map((f,j)=>i===j?n:f)}))}</span>)}</div>
  <table><thead><tr><th>Transfer</th><th>From</th><th>Amount</th><th>Paid / orders</th></tr></thead>
  <tbody>{batch.tx.map(([wallet,amount],i)=>{
  const id='ABCDEF'[i],update=t=>edit({...batch,tx:batch.tx.map((x,j)=>i===j?t:x)})
- return <tr key={id}><td><button aria-pressed={i===index} onClick={()=>pick(i)}>{id}</button></td>
+ return <tr key={id}><td><button aria-pressed={guard?targets.includes(i):i===index} onClick={()=>guard?toggle(i):pick(i)}>{id}</button></td>
  <td><button aria-label={'Switch payer for '+id} onClick={()=>update([1-wallet,amount])}>W{wallet+1} ⇄</button></td>
  <td>{select('Transfer '+id,amount,1,10,n=>update([wallet,n]))}</td>
  <td className="mint">{report?report.payments[i].count+' / '+report.total:'…'}</td></tr>})}</tbody></table>
@@ -391,6 +469,7 @@ function OrderLab({value,funding}){
  <small>Tap W1 or W2 to switch the payer. Each attempt costs 5,000 lamports, including failures.</small></div>
  {error?<p role="alert">Analysis failed. Try resetting the batch.</p>:!report?<p>Enumerating orders…</p>:<>
  {funding&&<Funding key={orderURL(report)} report={report}/>}
+ {guard?<Rules report={report} targets={targets}/>:<>
  <div className="row"><h2>Recipient {'ABCDEF'[index]}</h2><span className="mint">{(100*focus.count/report.total).toFixed(1)}% of orders pay</span></div>
  <p role="status">{other?'Minimum change · '+other.swaps+' adjacent swap'+(other.swaps===1?'':'s'):'Same result across all '+report.total+' orders.'}</p>
  <div className="grid">{[report.baseline,other].filter(Boolean).map((r,k)=><div className="band" key={r.order}>
@@ -399,12 +478,14 @@ function OrderLab({value,funding}){
  {r.order.split('').map(l=>{const j='ABCDEF'.indexOf(l);return <div className="row" key={l} style={{padding:'6px 0',color:j===index?'white':undefined}}><span>{l} · {batch.tx[j][1]} SOL</span><span className={r.amounts[j]?'mint':'rose'}>{r.amounts[j]?'Paid':'Failed'}</span></div>})}
  </div>)}</div>
  <p>{report.total} orders · {report.outcomes} distinct final states. Each ordering counts once. These are local LiteSVM scenarios, not predictions of Solana transaction priority.</p>
+ </>}
  <div className="controls"><button onClick={async()=>{try{await navigator.clipboard.writeText(location.href);note(true)}catch{note('manual')}}}>{copied==='manual'?'Copy the address bar':copied?'Link copied':'Copy batch link'}</button>
  <a className="save" download="hilbert-orders.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify(report,null,2))}>Export all orders ↓</a></div>
- <details><summary>How distance is measured</summary><p>Each adjacent swap moves one transfer past one neighbor. We count reversed pairs relative to the listed order and choose the lowest count that flips the selected payment. Alphabetical order resolves ties.</p><small>Unreduced graph root · SHA-256</small><code>{report.root}</code></details>
+ {guard?<details><summary>How rules are chosen</summary><p>We test pairs of transfers against every modeled order. Starting with zero rules, we add constraints until at least one order remains and none fail the selected payments. The results describe local simulations only.</p></details>:<details><summary>How distance is measured</summary><p>Each adjacent swap moves one transfer past one neighbor. We count reversed pairs relative to the listed order and choose the lowest count that flips the selected payment. Alphabetical order resolves ties.</p><small>Unreduced graph root · SHA-256</small><code>{report.root}</code></details>}
  </>}</>}
  </main>
 }
 const fundingQuery=new URLSearchParams(location.search).get('funding')
-const requestedOrders=fundingQuery??new URLSearchParams(location.search).get("orders")
-createRoot(document.getElementById('root')).render(requestedOrders!==null?<OrderLab value={requestedOrders} funding={fundingQuery!==null}/>:['merkle','verify'].includes(new URLSearchParams(location.search).get('proof'))?<Proof/>:<App/>)
+const guardQuery=new URLSearchParams(location.search).get("guard")
+const requestedOrders=guardQuery??fundingQuery??new URLSearchParams(location.search).get("orders")
+createRoot(document.getElementById('root')).render(requestedOrders!==null?<OrderLab value={requestedOrders} funding={guardQuery===null&&fundingQuery!==null} guard={guardQuery!==null}/>:['merkle','verify'].includes(new URLSearchParams(location.search).get('proof'))?<Proof/>:<App/>)
