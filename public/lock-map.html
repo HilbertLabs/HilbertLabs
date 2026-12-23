@@ -1,0 +1,42 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Lock Map · Hilbert Labs</title>
+<style>
+*{box-sizing:border-box}body{--a:#b9a5ff;margin:auto;max-width:1160px;padding:4vw;color:#f1f3f7;background:radial-gradient(ellipse at 75% -20%,color-mix(in srgb,var(--a) 14%,#090b10),transparent 55%),#090b10;font:15px/1.55 system-ui}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}a,small,strong{color:var(--a);text-decoration:none}small{letter-spacing:.12em;font:12px monospace}h1{font-size:clamp(32px,5vw,62px);font-weight:450;letter-spacing:-.055em;line-height:1.06;max-width:840px;margin:48px 0 12px}p,label,footer{color:#acb4c5}main{display:grid;grid-template-columns:4fr 5fr;gap:18px;margin:32px 0}section,form{min-width:0;border:1px solid #ffffff1c;background:#12151ee0;padding:clamp(16px,2.2vw,28px);border-radius:20px}label,footer{font-size:13px}textarea,input{display:block;width:100%;padding:12px;background:#090b10;color:white;border:1px solid #ffffff26;border-radius:9px;margin:6px 0 16px;font:14px/1.55 monospace;resize:vertical}button{font:inherit;cursor:pointer;background:transparent;color:white;border:1px solid #ffffff30;padding:9px 15px;border-radius:30px}button[type=submit]{background:var(--a);color:#101317}button:hover{border-color:var(--a)}strong{font-size:36px;font-weight:450;letter-spacing:-.04em}article{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;padding:13px 0;border-top:1px solid #ffffff19;font-size:13px}section{overflow-wrap:anywhere}article span:nth-child(2){color:var(--a)}article.warn span:nth-child(2){color:#ffb588}#inputs{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}#inputs label:last-child{grid-column:1/-1}#download{margin-top:20px}@media(max-width:760px){main{grid-template-columns:1fr}body{padding:20px}article{font-size:12px}}
+</style><header><a href="/">← Hilbert Labs</a><small>LOCK MAP / 01</small></header>
+<h1>Which accounts force transactions to wait?</h1><p>Group Solana-style transactions into parallel waves while preserving input order for conflicting accesses.</p><main><form><div id=inputs></div><label>Transaction followed by r:account or w:account<textarea maxlength=6000 rows=10 spellcheck=false>Swap w:pool r:oracle
+Mint w:vault r:oracle
+Route r:pool w:vault
+Settle w:pool
+Update w:oracle</textarea></label><nav><button type=submit>Run Lock Map ↗</button><button type=reset>Reset example</button></nav></form>
+<section><div id=output aria-live=polite></div><button id=download>Export JSON ↓</button></section></main><footer>Local simulation · Sample inputs · No wallet connection or live execution · <a href="https://github.com/HilbertLabs/HilbertLabs">Source ↗</a></footer>
+<script>
+const form=document.querySelector('form'),out=document.querySelector('#output'),save=document.querySelector('#download')
+function check(ok,msg){if(!ok)throw Error(msg)}
+function run(lines,[A,B,C]){
+check(lines.length>0&&lines.length<=100,'Enter 1–100 rows')
+let jobs=[],hits=new Map,seen=new Set
+for(let [name,...access] of lines){
+check(access.length&&!seen.has(name),'Give each transaction a unique name and at least one account');seen.add(name)
+let locks=new Map
+for(let token of access){check(/^[rw]:[\w.-]+$/.test(token),'Use r:name or w:name for each account');let key=token.slice(2);locks.set(key,locks.get(key)||token[0]==='w')}
+let wave=1,reason=new Set
+for(let j of jobs)for(let [k,w] of locks)if(j.locks.has(k)&&(w||j.locks.get(k))){
+hits.set(k,(hits.get(k)||0)+1);wave=Math.max(wave,j.wave+1);reason.add(k)}
+jobs.push({name,wave,locks,reason:[...reason].join(', ')||'Independent'})}
+let waves=Math.max(...jobs.map(j=>j.wave)),top=[...hits].sort((a,b)=>b[1]-a[1])[0]
+return [waves+' waves',jobs.length+' transactions',top?'Most conflicts · '+top[0]+' ('+top[1]+' pairs)':'All accesses compatible',jobs.sort((a,b)=>a.wave-b.wave).map(j=>[j.name,'Wave '+j.wave,j.reason,j.wave>1])]
+}
+function add(parent,tag,value){let el=document.createElement(tag);el.textContent=value;parent.append(el);return el}
+function render(){
+out.replaceChildren();save.hidden=true;save.onclick=null
+try{
+let lines=form.querySelector('textarea').value.trim().split(/\n/).filter(s=>s.trim()).map(s=>s.trim().split(/\s+/)),settings=[...form.querySelectorAll('input')].map(e=>e.value.trim())
+let [value,unit,detail,rows]=run(lines,settings)
+add(out,'strong',value);add(out,'div',unit);add(out,'p',detail)
+for(let row of rows){let el=add(out,'article','');if(row[3])el.className='warn';row.slice(0,3).forEach(s=>add(el,'span',s))}
+save.hidden=false;save.onclick=()=>{
+let a=document.createElement('a')
+a.href=URL.createObjectURL(new Blob([JSON.stringify({model:'Lock Map',settings:Object.fromEntries([...form.querySelectorAll('label input')].map(e=>[e.parentNode.textContent,e.value])),lines,value,unit,detail,rows:rows.map(([item,result,description])=>({item,result,description}))},null,2)],{type:'application/json'}))
+a.download='lock-map.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
+}catch(e){add(out,'p',e.message)}}
+form.onsubmit=e=>{e.preventDefault();render()};form.onreset=()=>setTimeout(render);form.oninput=render;render()
+</script></html>
